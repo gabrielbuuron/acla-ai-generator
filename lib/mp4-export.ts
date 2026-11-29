@@ -1,14 +1,8 @@
 import { FFmpeg } from "@ffmpeg/ffmpeg";
 
-export async function exportMp4(
-  recording: Blob,
-  signal: AbortSignal,
-  onProgress: (percent: number) => void,
-) {
-  const engine = new FFmpeg();
-  const cancel = () => engine.terminate();
+export function mp4ExportPlan(recordingType: string) {
   const copyVideo =
-    recording.type.startsWith("video/mp4") && recording.type.includes("avc1");
+    recordingType.startsWith("video/mp4") && recordingType.includes("avc1");
   const input = copyVideo ? "recording.mp4" : "recording.webm";
   const videoOptions = copyVideo
     ? ["-c:v", "copy"]
@@ -23,7 +17,42 @@ export async function exportMp4(
         "18",
         "-pix_fmt",
         "yuv420p",
+        // MediaRecorder WebM declares a 1 kHz timebase; without a fixed rate
+        // a silent recording is duplicated to ~15k frames and times out.
+        "-r",
+        "30",
       ];
+  return {
+    input,
+    args: [
+      "-i",
+      input,
+      "-map",
+      "0:v:0",
+      "-map",
+      "0:a:0?",
+      ...videoOptions,
+      "-c:a",
+      "aac",
+      "-b:a",
+      "128k",
+      "-ar",
+      "48000",
+      "-movflags",
+      "+faststart",
+      "creative.mp4",
+    ],
+  };
+}
+
+export async function exportMp4(
+  recording: Blob,
+  signal: AbortSignal,
+  onProgress: (percent: number) => void,
+) {
+  const engine = new FFmpeg();
+  const cancel = () => engine.terminate();
+  const { input, args } = mp4ExportPlan(recording.type);
   const assets = new URL("/acla-video-engine/", window.location.origin);
 
   signal.throwIfAborted();
@@ -45,27 +74,7 @@ export async function exportMp4(
       input,
       new Uint8Array(await recording.arrayBuffer()),
     );
-    const result = await engine.exec(
-      [
-        "-i",
-        input,
-        "-map",
-        "0:v:0",
-        "-map",
-        "0:a:0?",
-        ...videoOptions,
-        "-c:a",
-        "aac",
-        "-b:a",
-        "128k",
-        "-ar",
-        "48000",
-        "-movflags",
-        "+faststart",
-        "creative.mp4",
-      ],
-      120_000,
-    );
+    const result = await engine.exec(args, 120_000);
     if (result !== 0)
       throw new Error("Não foi possível converter o vídeo em MP4.");
     const video = await engine.readFile("creative.mp4");
