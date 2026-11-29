@@ -1,0 +1,40 @@
+{
+  "name": "acla-ai-generator",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node --test --test-isolation=none tests/*.test.mjs",
+    "dev": "next dev",
+    "build": "next build --webpack",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "npm run build && node --test tests/e2e/ai-video.test.mjs",
+    "prebuild": "node scripts/prepare-video-assets.mjs",
+    "predev": "node scripts/prepare-video-assets.mjs"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@ffmpeg/core": "^0.12.10",
+    "@ffmpeg/ffmpeg": "^0.12.15",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.119.2",
+    "@tailwindcss/postcss": "^4.3.5",
+    "fix-webm-duration": "^1.0.6",
+    "lucide-react": "^1.77.0",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "playwright": "^1.65.1",
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}
