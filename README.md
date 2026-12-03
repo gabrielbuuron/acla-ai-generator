@@ -75,7 +75,7 @@ Cada variação passa por um revisor automático (`lib/factory/review.ts`) que d
 - ritmo de cortes;
 - ausência de promessas proibidas. Uma promessa proibida bloqueia a variação.
 
-Só variações com nota 8 ou mais podem ir para renderização. O banco também impõe essa regra (`supabase/migrations/20261203190000_creative_factory.sql`).
+Só variações com nota 8 ou mais podem ir para renderização. O banco também impõe essa regra (`supabase/migrations/20261203191446_creative_factory.sql`).
 
 Com `AI_GATEWAY_API_KEY` configurada, os roteiros são escritos por IA pelo Vercel AI Gateway (modelo em `ACLA_AI_MODEL`, padrão `anthropic/claude-sonnet-5.5`). Se a nota ficar abaixo de 8, o roteiro é reescrito uma vez com as correções do revisor. Sem a chave, o ACLA usa os modelos de roteiro próprios, que passam pelo mesmo revisor.
 
