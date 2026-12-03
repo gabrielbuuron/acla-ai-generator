@@ -122,7 +122,7 @@ Em **Fábrica de criativos**, o ciclo "posta, mede, aprende" tem quatro passos:
    - o restante testa as combinações com menos dados;
    - o lote manual e o lote diário do n8n usam a mesma regra. Combinação com visualizações e nenhum pedido não volta.
 
-A migration `supabase/migrations/20261203200000_variant_learning.sql` cria os campos de publicação e a tabela `variant_metrics`, com RLS por dono. Só aceita métricas de variações publicadas.
+A migration `supabase/migrations/20261203193536_variant_learning.sql` cria os campos de publicação e a tabela `variant_metrics`, com RLS por dono. Só aceita métricas de variações publicadas.
 
 ### CI
 
