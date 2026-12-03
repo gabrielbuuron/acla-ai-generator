@@ -124,6 +124,8 @@ Em **Fábrica de criativos**, o ciclo "posta, mede, aprende" tem quatro passos:
 
 A migration `supabase/migrations/20261203193536_variant_learning.sql` cria os campos de publicação e a tabela `variant_metrics`, com RLS por dono. Só aceita métricas de variações publicadas.
 
+A migration `supabase/migrations/20261203201000_daily_batch_lock.sql` cria a trava do lote diário (`daily_batch_runs` e `acla_claim_daily_batch`), usada só pela automação: um lote por produto por dia, mesmo com chamadas simultâneas. O código da rota depende dela; aplique a migration antes de usar o lote diário.
+
 ### CI
 
 `.github/workflows/ci.yml` roda a cada PR e a cada push em `claude/**` e `codex/**`:

@@ -28,7 +28,7 @@ O n8n só agenda e avisa. Roteiro, revisão e regras de qualidade ficam no códi
    - **ACLA · Automação** (tipo *Header Auth*): nome `Authorization`, valor `Bearer <ACLA_AUTOMATION_SECRET>`;
    - **ACLA · Telegram** (tipo *Telegram API*): token do bot criado no @BotFather.
 4. Importe `n8n/workflows/acla-lote-diario.json` e `n8n/workflows/acla-videos-prontos.json`, selecione as credenciais em cada nó HTTP e no nó do Telegram, e ative os dois.
-5. Teste manualmente o `ACLA · Lote diário`. A resposta lista quantas variações foram geradas e quantas entraram na fila. Uma segunda execução no mesmo dia responde "lote de hoje já existe".
+5. Teste manualmente o `ACLA · Lote diário`. A resposta lista quantas variações foram geradas e quantas entraram na fila. Uma segunda execução no mesmo dia responde "lote de hoje já existe". A trava fica no banco (`daily_batch_runs`, migration `20261203201000_daily_batch_lock.sql`): mesmo com duas chamadas ao mesmo tempo, só uma gera o lote de cada produto. Se a geração falhar, a reserva é liberada; se a chamada morrer no meio, a reserva sem variações expira em 15 minutos.
 
 Para gerar de novo no mesmo dia, chame a rota com `?force=1`.
 
@@ -39,5 +39,5 @@ Os previews têm Vercel Authentication ligada: sem liberação, o n8n recebe 401
 1. Na Vercel, em Settings > Deployment Protection, crie um segredo em **Protection Bypass for Automation**.
 2. Ponha esse valor em `ACLA_VERCEL_BYPASS` no `acla.env` e `ACLA_BASE_URL` com a URL do preview; reinicie o n8n. Os nós HTTP mandam esse valor no cabeçalho `x-vercel-protection-bypass`; vazio, ele não tem efeito.
 3. `ACLA_AUTOMATION_SECRET` precisa estar no ambiente **Preview** da Vercel, e o preview precisa ser recriado depois de adicioná-la: variáveis novas só valem para deploys feitos depois delas.
-4. Rode o `ACLA · Lote diário` pelo "Rodar agora" duas vezes. A primeira gera; a segunda deve responder "lote de hoje já existe". Só então ative o agendamento.
+4. Rode o `ACLA · Lote diário` pelo "Rodar agora" duas vezes, e depois dispare duas chamadas ao mesmo tempo num dia sem lote. Em cada caso só uma chamada gera; a outra responde "lote de hoje já existe" e o total continua em 6 variações por produto. Só então ative o agendamento.
 5. Para voltar à produção, troque `ACLA_BASE_URL` e esvazie `ACLA_VERCEL_BYPASS`.

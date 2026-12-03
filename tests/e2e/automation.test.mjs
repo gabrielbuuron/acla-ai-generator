@@ -68,8 +68,21 @@ test("n8n routes: daily batch once per day, queue the best variants, list and ac
   assert.equal((await call("/api/automation/daily-batch", { method: "POST" }, "wrong-secret-wrong-secret-wrong-secret")).status, 401);
   assert.equal((await fetch(origin + "/api/automation/ready")).status, 401);
 
-  const first = await (await call("/api/automation/daily-batch", { method: "POST" })).json();
-  assert.equal(first.generated, 6, JSON.stringify(first));
+  // A failed write releases the day's reservation, so the next call can retry.
+  tables.failNextInsert = "creative_variants";
+  assert.equal((await call("/api/automation/daily-batch", { method: "POST" })).status, 500);
+  assert.equal(tables.daily_batch_runs.length, 0);
+  assert.equal(tables.creative_variants.length, 0);
+
+  // Two calls at the same time: only one generates the batch.
+  const [a, b] = await Promise.all([1, 2].map(async () => (await call("/api/automation/daily-batch", { method: "POST" })).json()));
+  const first = a.generated ? a : b;
+  const loser = a.generated ? b : a;
+  assert.equal(first.generated, 6, JSON.stringify([a, b]));
+  assert.equal(loser.generated, 0, JSON.stringify([a, b]));
+  assert.equal(loser.products[0].skipped, "lote de hoje já existe");
+  assert.equal(tables.creative_variants.length, 6);
+  assert.equal(tables.daily_batch_runs.length, 1);
   assert.equal(first.queued, 3);
   assert.equal(tables.creative_variants.filter((v) => v.status === "render_queued").length, 3);
   assert.ok(tables.creative_variants.filter((v) => v.status === "render_queued").every((v) => v.score >= 8));
@@ -77,6 +90,7 @@ test("n8n routes: daily batch once per day, queue the best variants, list and ac
   const again = await (await call("/api/automation/daily-batch", { method: "POST" })).json();
   assert.equal(again.generated, 0);
   assert.equal(again.products[0].skipped, "lote de hoje já existe");
+  assert.equal(tables.creative_variants.length, 6);
 
   // The worker renders two of them.
   const queued = tables.creative_variants.filter((v) => v.status === "render_queued").slice(0, 2);

@@ -19,6 +19,7 @@ export function fakeSupabase() {
     ],
     creative_variants: [],
     variant_metrics: [],
+    daily_batch_runs: [],
   };
   const keyOf = { product_briefs: ["product_id"], variant_metrics: ["variant_id", "metric_day", "cumulative"] };
   const match = (row, params) => {
@@ -54,6 +55,22 @@ export function fakeSupabase() {
     if (url.pathname === "/storage/v1/object/sign/acla-renders") {
       return send(body.paths.map((path) => ({ error: null, path, signedURL: `/object/sign/acla-renders/${path}?token=test` })));
     }
+    if (url.pathname === "/rest/v1/rpc/acla_claim_daily_batch") {
+      // Mesma regra da função no banco (aqui o handler é atômico por natureza).
+      const run = tables.daily_batch_runs.find(
+        (r) => r.user_id === body.owner && r.product_id === body.product && r.run_day === body.day,
+      );
+      if (!run) {
+        tables.daily_batch_runs.push({ user_id: body.owner, product_id: body.product, run_day: body.day, batch_id: body.batch, claimed_at: Date.now() });
+        return send(true);
+      }
+      const abandoned = Date.now() - run.claimed_at > 15 * 60_000 && !tables.creative_variants.some((v) => v.batch_id === run.batch_id);
+      if (body.force || abandoned) {
+        Object.assign(run, { batch_id: body.batch, claimed_at: Date.now() });
+        return send(true);
+      }
+      return send(false);
+    }
     if (url.pathname === "/rest/v1/rpc/acla_import_variant_metrics") {
       // Mesma regra da função no banco: métrica ausente preserva o valor gravado.
       const fields = ["views", "likes", "comments", "shares", "product_clicks", "orders", "gmv_brl"];
@@ -84,6 +101,10 @@ export function fakeSupabase() {
       table === "creative_variants" ? { ...row, products: { name: tables.products.find((p) => p.id === row.product_id)?.name } } : row;
     if (request.method === "GET") return reply(rows.filter((row) => match(row, params)).map(withProduct));
     if (request.method === "POST") {
+      if (tables.failNextInsert === table) {
+        delete tables.failNextInsert;
+        return send({ code: "XX000", message: "falha simulada" }, 500);
+      }
       const items = (Array.isArray(body) ? body : [body]).map((item) => ({
         id: item.id ?? crypto.randomUUID(),
         status: table === "creative_variants" ? "draft" : undefined,
