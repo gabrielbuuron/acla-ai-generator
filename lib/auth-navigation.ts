@@ -1,6 +1,7 @@
 const sections = new Set([
   "/produtos",
   "/campanhas",
+  "/criativos",
   "/videos",
   "/calendario",
   "/notificacoes",

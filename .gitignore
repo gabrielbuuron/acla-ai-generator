@@ -8,3 +8,6 @@ next-env.d.ts
 supabase/.temp/
 
 /public/acla-video-engine/
+
+# Segredos da pilha isolada do ACLA (n8n + worker)
+deploy/acla.env

@@ -30,6 +30,9 @@ export async function authenticate(form: FormData) {
   if (!email || password.length < 8)
     redirect(loginHref(destination, "erro", "dados"));
   if (field(form, "mode") === "signup") {
+    // Uso pessoal: contas novas só quando ACLA_ALLOW_SIGNUP=true.
+    if (process.env.ACLA_ALLOW_SIGNUP !== "true")
+      redirect(loginHref(destination, "erro", "cadastro-fechado"));
     const deploymentHost = process.env.VERCEL_URL;
     const site =
       process.env.NEXT_PUBLIC_SITE_URL ||
@@ -125,7 +128,8 @@ export async function save(entity: keyof typeof routes, form: FormData) {
     case "campaigns": {
       const title = field(form, "title");
       const product_id = field(form, "product_id");
-      const country_code = field(form, "country_code") || "BR";
+      // Uso pessoal: as campanhas vendem só no Brasil, em reais.
+      const country_code = "BR";
       const status = field(form, "status") || "draft";
       const price = field(form, "price_amount");
       if (
