@@ -91,6 +91,40 @@ test("brief, batch, approval and a rendered video in the creative factory", { ti
   assert.match(await download.getAttribute("href"), new RegExp(`/storage/v1/object/sign/acla-renders/${account.id}/${queued[0].id}\\.mp4\\?token=test`));
   assert.equal(await download.getAttribute("download"), `acla-${queued[0].code}.mp4`);
   assert.equal(await page.locator("video").count(), 1);
+
+  // She posts it: the link ties the TikTok video to the variant.
+  await page.getByLabel("Postou? Cole o link do vídeo no TikTok").fill("https://www.tiktok.com/@loja/video/7441234567890123456?is_from_webapp=1");
+  await page.getByRole("button", { name: "Registrar publicação" }).click();
+  await page.getByText("Publicação registrada.").waitFor();
+  assert.equal(queued[0].published_url, "https://www.tiktok.com/@loja/video/7441234567890123456");
+
+  // The Seller Center CSV brings the numbers; the panel and the next batch learn from them.
+  const csv = [
+    "ID do vídeo;Data;Visualizações do vídeo;Cliques no produto;Pedidos de SKU;GMV (R$)",
+    "7441234567890123456;01/12/2026;12.500;340;18;898,20",
+    "7441234567890123456;02/12/2026;8.000;120;6;299,40",
+    "7449999999999999999;02/12/2026;100;1;0;0",
+  ].join("\n");
+  await page.getByLabel("Planilha de desempenho dos vídeos (CSV)").setInputFiles({ name: "videos.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await page.getByRole("button", { name: "Importar métricas" }).click();
+  await page.getByText("Métricas importadas: 2 linha(s)").waitFor();
+  await page.getByText("1 vídeo(s) da planilha não têm variação registrada").waitFor();
+  assert.equal(tables.variant_metrics.length, 2);
+  assert.ok(tables.variant_metrics.every((m) => m.cumulative === false && m.user_id === account.id));
+  await page.getByText("20.500 views · 24 pedidos").waitFor();
+  const angleTable = page.locator("table.results-table").first();
+  const angleLabel = { dor: "Dor", resultado: "Resultado", curiosidade: "Curiosidade", prova: "Prova", oferta: "Oferta", objecao: "Objeção" }[queued[0].angle];
+  assert.match(await angleTable.innerText(), new RegExp(`${angleLabel}\\s+1\\s+20\\.500\\s+24\\s+1,17`));
+
+  const before = tables.creative_variants.length;
+  await page.getByLabel("Quantas variações").selectOption("6");
+  await page.getByRole("button", { name: "Gerar e revisar" }).click();
+  await page.getByText("Cerca de 70% repete o que mais vende").waitFor();
+  const next = tables.creative_variants.slice(before);
+  assert.equal(next.length, 6);
+  const winner = next.filter((v) => v.angle === queued[0].angle && v.format === queued[0].format).length;
+  assert.ok(winner >= 2, "the selling combination is repeated in the next batch: " + winner);
+
   if (shots) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.screenshot({ path: shots + "/desktop.png", fullPage: true });

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { LanguageModel } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { briefCompleteness } from "./generator.ts";
+import { learnedCombos } from "./learned.ts";
 import { generateBatch } from "./pipeline.ts";
 import { emptyBrief, passingScore, type Brief, type ProductInfo, type ShotTag } from "./types.ts";
 
@@ -22,6 +23,7 @@ export type DailySummary = {
   generated: number;
   queued: number;
   source?: "ai" | "template";
+  learning?: boolean;
   skipped?: string;
 };
 
@@ -64,7 +66,15 @@ export async function runDailyBatch(db: SupabaseClient, ownerId: string, options
         a.product_id === product.id && a.kind === "video" && (a.tags.includes("produto") || a.tags.includes("unboxing")),
     );
     const batchId = randomUUID();
-    const { variants } = await generateBatch({ product, brief, batchId, count: options.perProduct, model: options.model });
+    const learned = await learnedCombos(db, product.id, brief, options.perProduct, [15]);
+    const { variants } = await generateBatch({
+      product,
+      brief,
+      batchId,
+      count: options.perProduct,
+      combos: learned?.combos,
+      model: options.model,
+    });
     const queue = new Set(
       hookReady
         ? variants
@@ -97,6 +107,7 @@ export async function runDailyBatch(db: SupabaseClient, ownerId: string, options
       generated: variants.length,
       queued: queue.size,
       source: variants.some((v) => v.source === "ai") ? "ai" : "template",
+      learning: Boolean(learned),
       ...(hookReady ? {} : { skipped: "sem vídeo de gancho na biblioteca; variações ficaram para revisão" }),
     });
   }

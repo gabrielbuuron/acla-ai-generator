@@ -18,8 +18,9 @@ export function fakeSupabase() {
       { id: "a1", user_id: account.id, product_id: productId, path: `${account.id}/${productId}/a.mp4`, kind: "video", tags: ["produto", "unboxing"], duration_seconds: 5, created_at: "2026-12-01" },
     ],
     creative_variants: [],
+    variant_metrics: [],
   };
-  const keyOf = { product_briefs: "product_id" };
+  const keyOf = { product_briefs: ["product_id"], variant_metrics: ["variant_id", "metric_day", "cumulative"] };
   const match = (row, params) => {
     for (const [column, raw] of params) {
       if (["select", "order", "limit", "on_conflict", "columns"].includes(column)) continue;
@@ -30,6 +31,7 @@ export function fakeSupabase() {
       if (op === "is" && value === "null" && cell != null) return false;
       if (op === "in" && !value.slice(1, -1).split(",").includes(String(cell))) return false;
       if (op === "gte" && !(String(cell) >= value)) return false;
+      if (op === "not" && value === "is.null" && cell == null) return false;
     }
     return true;
   };
@@ -75,7 +77,8 @@ export function fakeSupabase() {
       }));
       for (const item of items) {
         const key = keyOf[table];
-        const existing = key && prefer.includes("merge-duplicates") ? rows.find((row) => row[key] === item[key]) : null;
+        const existing =
+          key && prefer.includes("merge-duplicates") ? rows.find((row) => key.every((k) => String(row[k]) === String(item[k]))) : null;
         if (existing) Object.assign(existing, item);
         else rows.push(item);
       }
@@ -83,7 +86,13 @@ export function fakeSupabase() {
     }
     if (request.method === "PATCH") {
       const changed = rows.filter((row) => match(row, params));
-      changed.forEach((row) => Object.assign(row, body, { updated_at: new Date().toISOString() }));
+      changed.forEach((row) => {
+        Object.assign(row, body, { updated_at: new Date().toISOString() });
+        // Coluna gerada no banco real.
+        if (table === "creative_variants" && "published_url" in body) {
+          row.tiktok_video_id = row.published_url?.match(/\/video\/(\d+)$/)?.[1] ?? null;
+        }
+      });
       return reply(changed);
     }
     if (request.method === "DELETE") {

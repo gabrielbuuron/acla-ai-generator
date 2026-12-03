@@ -104,3 +104,30 @@ Veja `n8n/README.md`: um lote diário às 6h e o aviso de vídeos prontos às 8h
 ### Uso pessoal
 
 O cadastro de contas novas fica fechado, a menos que `ACLA_ALLOW_SIGNUP=true`. As campanhas são sempre do Brasil, em reais.
+
+## Aprendizado por variação
+
+Em **Fábrica de criativos**, o ciclo "posta, mede, aprende" tem quatro passos:
+
+1. **Registrar a publicação.** Cada vídeo pronto tem um campo para colar o link do TikTok. O link fica preso à variação, e o banco guarda o ID do vídeo (`tiktok_video_id`), que não pode se repetir.
+2. **Importar métricas.** Em **Resultados e aprendizado**, envie o CSV exportado do Seller Center ou do TikTok Studio. O importador (`lib/factory/metrics.ts`):
+   - reconhece colunas em português ou inglês: ID ou link do vídeo, data, visualizações, cliques no produto, pedidos e GMV;
+   - aceita vírgula, ponto e vírgula ou tab, números no formato brasileiro ou americano e linhas de título antes do cabeçalho;
+   - trata linhas com data como valores diários (somam). Sem coluna de data, considera o total acumulado do vídeo, e vale o mais recente.
+3. **Painel.** Mostra views, pedidos, pedidos por mil views e GMV por ângulo e por formato. Cada vídeo publicado mostra os próprios números.
+4. **Próximo lote** (`lib/factory/learning.ts`). Quando alguma combinação de ângulo e formato já vendeu:
+   - cerca de 70% das vagas repetem as combinações que venderam, escolhidas por amostragem de Thompson sobre a taxa de pedidos por mil views, com no máximo 3 por lote;
+   - o restante testa as combinações com menos dados;
+   - o lote manual e o lote diário do n8n usam a mesma regra. Combinação com visualizações e nenhum pedido não volta.
+
+A migration `supabase/migrations/20261203200000_variant_learning.sql` cria os campos de publicação e a tabela `variant_metrics`, com RLS por dono. Só aceita métricas de variações publicadas.
+
+### CI
+
+`.github/workflows/ci.yml` roda a cada PR e a cada push em `claude/**` e `codex/**`:
+
+- typecheck;
+- testes, incluindo a renderização real com ffmpeg;
+- build;
+- testes ponta a ponta com Chromium;
+- `docker build` do worker, com conferência de ffmpeg/drawtext e da fonte.

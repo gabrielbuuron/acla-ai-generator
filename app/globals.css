@@ -1068,3 +1068,49 @@ p {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+.publish-form {
+  padding: 10px 0 0;
+}
+.variant-metrics {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: #e3d9ee;
+}
+.results-grid {
+  display: grid;
+  overflow-x: auto;
+  gap: 14px;
+  padding: 0 15px 15px;
+}
+.results-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.results-table caption {
+  text-align: left;
+  font-weight: 700;
+  padding: 6px 0;
+  color: #e3d9ee;
+}
+.results-table th,
+.results-table td {
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+}
+.results-table th[scope="row"],
+.results-table thead th:first-child {
+  text-align: left;
+}
+.results-table thead th {
+  color: var(--muted);
+  font-weight: 600;
+}
+@media (min-width: 1200px) {
+  .results-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}

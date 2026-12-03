@@ -195,6 +195,8 @@ const errors: Record<string, string> = {
   variacao: "Não foi possível mudar esta variação. Atualize a página e tente de novo.",
   nota: "Só variações com nota 8 ou mais podem virar vídeo.",
   etiqueta: "Marque pelo menos uma etiqueta para o clipe.",
+  planilha: "Não consegui ler a planilha. Envie um CSV com a coluna do vídeo (ID ou link) e as colunas de visualizações ou pedidos.",
+  "video-repetido": "Este vídeo do TikTok já está registrado em outra variação.",
 };
 
 function successMessage(params: Query) {
@@ -202,9 +204,13 @@ function successMessage(params: Query) {
     ficha: "Ficha de venda salva.",
     lote:
       (params.fonte === "ia" ? "Lote gerado com IA e revisado." : "Lote gerado com os modelos de roteiro e revisado.") +
+      (params.aprendizado ? " Cerca de 70% repete o que mais vende e 30% testa novidades." : "") +
       (params.falhas ? ` A IA falhou em ${params.falhas} roteiro(s); usei o modelo nesses casos.` : ""),
     fila: "Variação na fila de renderização. O vídeo aparece em Prontos para postar quando o worker terminar.",
     removido: "Item removido.",
+    metricas: `Métricas importadas: ${params.linhas ?? 0} linha(s) ligadas a variações.${
+      Number(params.sem_variacao) ? ` ${params.sem_variacao} vídeo(s) da planilha não têm variação registrada; registre o link no vídeo correspondente.` : ""
+    }${Number(params.ignoradas) ? ` ${params.ignoradas} linha(s) sem vídeo válido foram ignoradas.` : ""}`,
   };
   return params.sucesso ? factory[params.sucesso] : undefined;
 }
