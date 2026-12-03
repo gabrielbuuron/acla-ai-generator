@@ -216,35 +216,22 @@ export async function importMetrics(form: FormData) {
   if (error) back(productId, "erro=gravacao", "resultados");
   const byVideo = new Map((variants ?? []).map((v: { id: string; tiktok_video_id: string }) => [v.tiktok_video_id, v.id]));
   const today = saoPauloDayStart().slice(0, 10);
-  const records = new Map<string, Record<string, unknown>>();
+  // Uma entrada por variação/dia; só as métricas que vieram na planilha.
+  // O banco mescla: métrica ausente preserva o valor gravado.
+  const entries = new Map<string, Record<string, unknown>>();
   for (const row of parsed.rows) {
     const variantId = byVideo.get(row.videoId);
     if (!variantId) continue;
     const cumulative = row.day === null;
     const metric_day = row.day ?? today;
-    // A mesma variação e o mesmo dia repetidos na planilha: fica a última linha.
-    records.set(`${variantId}/${metric_day}/${cumulative}`, {
-      variant_id: variantId,
-      user_id: userId,
-      metric_day,
-      cumulative,
-      views: row.views,
-      likes: row.likes,
-      comments: row.comments,
-      shares: row.shares,
-      product_clicks: row.product_clicks,
-      orders: row.orders,
-      gmv_brl: row.gmv_brl,
-      imported_at: new Date().toISOString(),
-    });
+    const key = `${variantId}/${metric_day}/${cumulative}`;
+    entries.set(key, { ...(entries.get(key) ?? { variant_id: variantId, metric_day, cumulative }), ...row.values });
   }
   const unknown = ids.filter((id) => !byVideo.has(id)).length;
-  if (records.size) {
-    const { error: upsertError } = await db
-      .from("variant_metrics")
-      .upsert([...records.values()], { onConflict: "variant_id,metric_day,cumulative" });
-    if (upsertError) back(productId, "erro=gravacao", "resultados");
+  if (entries.size) {
+    const { error: importError } = await db.rpc("acla_import_variant_metrics", { entries: [...entries.values()] });
+    if (importError) back(productId, "erro=gravacao", "resultados");
   }
   revalidatePath(page);
-  back(productId, `sucesso=metricas&linhas=${records.size}&sem_variacao=${unknown}&ignoradas=${parsed.skipped}`, "resultados");
+  back(productId, `sucesso=metricas&linhas=${entries.size}&sem_variacao=${unknown}&ignoradas=${parsed.skipped}`, "resultados");
 }

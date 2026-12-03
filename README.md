@@ -112,8 +112,10 @@ Em **Fábrica de criativos**, o ciclo "posta, mede, aprende" tem quatro passos:
 1. **Registrar a publicação.** Cada vídeo pronto tem um campo para colar o link do TikTok. O link fica preso à variação, e o banco guarda o ID do vídeo (`tiktok_video_id`), que não pode se repetir.
 2. **Importar métricas.** Em **Resultados e aprendizado**, envie o CSV exportado do Seller Center ou do TikTok Studio. O importador (`lib/factory/metrics.ts`):
    - reconhece colunas em português ou inglês: ID ou link do vídeo, data, visualizações, cliques no produto, pedidos e GMV;
-   - aceita vírgula, ponto e vírgula ou tab, números no formato brasileiro ou americano e linhas de título antes do cabeçalho;
-   - trata linhas com data como valores diários (somam). Sem coluna de data, considera o total acumulado do vídeo, e vale o mais recente.
+   - detecta o separador (vírgula, ponto e vírgula ou tab) pela linha de cabeçalho, não pela primeira linha, então títulos antes do cabeçalho não atrapalham;
+   - aceita números no formato brasileiro ou americano;
+   - trata linhas com data como valores diários (somam). Sem coluna de data, considera o total acumulado do vídeo, e vale o mais recente;
+   - grava pela função `acla_import_variant_metrics`, que mescla os dados: coluna ausente ou célula vazia preserva o que já estava gravado, e um zero escrito na planilha grava 0. Assim, importar visualizações numa planilha e pedidos em outra não zera nada.
 3. **Painel.** Mostra views, pedidos, pedidos por mil views e GMV por ângulo e por formato. Cada vídeo publicado mostra os próprios números.
 4. **Próximo lote** (`lib/factory/learning.ts`). Quando alguma combinação de ângulo e formato já vendeu:
    - cerca de 70% das vagas repetem as combinações que venderam, escolhidas por amostragem de Thompson sobre a taxa de pedidos por mil views, com no máximo 3 por lote;

@@ -34,9 +34,35 @@ test("video ids from ids or links, and dates in ISO or Brazilian format", () => 
   assert.equal(parseDay("31/02/2026"), null);
 });
 
-test("CSV with semicolons, quotes, BOM and title lines before the header", () => {
-  const rows = parseCsv('﻿titulo;;\n"a;b";"x ""y""";3\r\n\n1;2;3\n');
+test("CSV with semicolons, quotes, BOM and blank lines", () => {
+  const rows = parseCsv('\uFEFFtitulo;;\n"a;b";"x ""y""";3\r\n\n1;2;3\n', ";");
   assert.deepEqual(rows, [["titulo", "", ""], ["a;b", 'x "y"', "3"], ["1", "2", "3"]]);
+});
+
+test("a title line before the header works with comma, semicolon and tab", () => {
+  for (const d of [",", ";", "\t"]) {
+    for (const title of ["Relatório de vídeos - 01/12/2026", "Relatório, dezembro de 2026", "\uFEFFExportado em 03/12/2026\n"]) {
+      const csv = `${title}\nVideo ID${d}Date${d}Video views${d}Orders\n7441234567890123456${d}2026-12-01${d}"1,200"${d}3\n`;
+      const parsed = parseMetrics(csv);
+      const label = JSON.stringify({ d, title });
+      assert.deepEqual(parsed.errors, [], label);
+      assert.equal(parsed.rows.length, 1, label);
+      assert.deepEqual(parsed.rows[0].values, { views: 1200, orders: 3 }, label);
+    }
+  }
+});
+
+test("absent columns and blank cells are left out; an explicit zero is kept", () => {
+  const ordersOnly = parseMetrics("Video ID,Date,Orders\n7441234567890123456,2026-12-01,3");
+  assert.deepEqual(ordersOnly.rows[0].values, { orders: 3 });
+  assert.ok(!("views" in ordersOnly.rows[0].values));
+  const explicitZero = parseMetrics("Video ID,Date,Video views\n7441234567890123456,2026-12-01,0");
+  assert.deepEqual(explicitZero.rows[0].values, { views: 0 });
+  const blankCell = parseMetrics("Video ID,Date,Video views,Orders\n7441234567890123456,2026-12-01,,3\n7441234567890123456,2026-12-02,--,2");
+  assert.deepEqual(blankCell.rows.map((r) => r.values), [{ orders: 3 }, { orders: 2 }]);
+  const nothing = parseMetrics("Video ID,Date,Orders\n7441234567890123456,2026-12-01,");
+  assert.equal(nothing.rows.length, 0);
+  assert.equal(nothing.skipped, 1);
 });
 
 test("a Portuguese Seller Center export maps columns and keeps daily rows", () => {
@@ -54,7 +80,7 @@ test("a Portuguese Seller Center export maps columns and keeps daily rows", () =
   assert.equal(parsed.rows.length, 2);
   assert.equal(parsed.skipped, 1);
   assert.deepEqual(parsed.rows[0], {
-    videoId: "7441234567890123456", day: "2026-12-01", views: 12500, likes: 0, comments: 0, shares: 0, product_clicks: 340, orders: 18, gmv_brl: 898.2,
+    videoId: "7441234567890123456", day: "2026-12-01", values: { views: 12500, product_clicks: 340, orders: 18, gmv_brl: 898.2 },
   });
 });
 
@@ -62,8 +88,8 @@ test("an English export with video links and no date is read as totals", () => {
   const csv = "Video link,Video views,Product clicks,Orders,GMV\nhttps://www.tiktok.com/@loja/video/7441234567890123457,\"1,200\",30,2,99.80\n";
   const parsed = parseMetrics(csv);
   assert.equal(parsed.rows[0].day, null);
-  assert.equal(parsed.rows[0].views, 1200);
-  assert.equal(parsed.rows[0].gmv_brl, 99.8);
+  assert.equal(parsed.rows[0].values.views, 1200);
+  assert.equal(parsed.rows[0].values.gmv_brl, 99.8);
   assert.match(parseMetrics("foo,bar\n1,2").errors[0], /coluna do vídeo/);
 });
 

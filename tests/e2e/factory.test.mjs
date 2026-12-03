@@ -116,6 +116,24 @@ test("brief, batch, approval and a rendered video in the creative factory", { ti
   const angleLabel = { dor: "Dor", resultado: "Resultado", curiosidade: "Curiosidade", prova: "Prova", oferta: "Oferta", objecao: "Objeção" }[queued[0].angle];
   assert.match(await angleTable.innerText(), new RegExp(`${angleLabel}\\s+1\\s+20\\.500\\s+24\\s+1,17`));
 
+  // Three imports for the same video and day: absent column ≠ explicit zero.
+  const importCsv = async (text) => {
+    // Remove a mensagem anterior para esperar a desta importação.
+    await page.locator('[role="status"]').evaluateAll((els) => els.forEach((el) => el.remove()));
+    await page.getByLabel("Planilha de desempenho dos vídeos (CSV)").setInputFiles({ name: "parcial.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
+    await page.getByRole("button", { name: "Importar métricas" }).click();
+    await page.getByText("Métricas importadas: 1 linha(s)").waitFor();
+  };
+  const day5 = () => tables.variant_metrics.find((m) => m.metric_day === "2026-12-05");
+  await importCsv("Relatório parcial\nVideo ID,Date,Video views\n7441234567890123456,2026-12-05,400\n");
+  assert.deepEqual([day5().views, day5().orders], [400, 0]);
+  await importCsv("Video ID\tDate\tOrders\n7441234567890123456\t2026-12-05\t3\n");
+  assert.deepEqual([day5().views, day5().orders], [400, 3], "the orders import keeps the 400 views");
+  await importCsv("Video ID;Date;Video views\n7441234567890123456;2026-12-05;0\n");
+  assert.deepEqual([day5().views, day5().orders], [0, 3], "an explicit zero replaces the views and keeps the orders");
+  // Leave the day out of the learning check below.
+  tables.variant_metrics = tables.variant_metrics.filter((m) => m.metric_day !== "2026-12-05");
+
   const before = tables.creative_variants.length;
   await page.getByLabel("Quantas variações").selectOption("6");
   await page.getByRole("button", { name: "Gerar e revisar" }).click();

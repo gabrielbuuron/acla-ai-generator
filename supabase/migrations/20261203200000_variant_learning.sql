@@ -69,3 +69,47 @@ create policy variant_metrics_owner on public.variant_metrics for all to authent
         and v.published_url is not null
     )
   );
+
+-- Importação de métricas: cada entrada traz só as colunas presentes na
+-- planilha. Métrica ausente preserva o valor gravado; zero explícito grava 0.
+-- Roda com as permissões de quem chama (RLS: só variações publicadas do dono).
+create function public.acla_import_variant_metrics(entries jsonb)
+returns integer
+language plpgsql security invoker set search_path = ''
+as $$
+declare
+  entry jsonb;
+  owner uuid := (select auth.uid());
+  total integer := 0;
+begin
+  if owner is null then
+    raise exception 'Sessão obrigatória' using errcode = '42501';
+  end if;
+  if jsonb_typeof(entries) <> 'array' or jsonb_array_length(entries) > 5000 then
+    raise exception 'Envie de 1 a 5000 linhas' using errcode = '22023';
+  end if;
+  for entry in select value from jsonb_array_elements(entries) loop
+    insert into public.variant_metrics (variant_id, user_id, metric_day, cumulative)
+    values ((entry->>'variant_id')::uuid, owner, (entry->>'metric_day')::date, coalesce((entry->>'cumulative')::boolean, false))
+    on conflict (variant_id, metric_day, cumulative) do nothing;
+    update public.variant_metrics m set
+      views = coalesce((entry->>'views')::bigint, m.views),
+      likes = coalesce((entry->>'likes')::bigint, m.likes),
+      comments = coalesce((entry->>'comments')::bigint, m.comments),
+      shares = coalesce((entry->>'shares')::bigint, m.shares),
+      product_clicks = coalesce((entry->>'product_clicks')::bigint, m.product_clicks),
+      orders = coalesce((entry->>'orders')::bigint, m.orders),
+      gmv_brl = coalesce((entry->>'gmv_brl')::numeric, m.gmv_brl),
+      imported_at = now()
+    where m.variant_id = (entry->>'variant_id')::uuid
+      and m.metric_day = (entry->>'metric_day')::date
+      and m.cumulative = coalesce((entry->>'cumulative')::boolean, false)
+      and m.user_id = owner;
+    total := total + 1;
+  end loop;
+  return total;
+end;
+$$;
+
+revoke execute on function public.acla_import_variant_metrics(jsonb) from public, anon;
+grant execute on function public.acla_import_variant_metrics(jsonb) to authenticated;

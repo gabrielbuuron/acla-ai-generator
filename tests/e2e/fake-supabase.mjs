@@ -54,6 +54,22 @@ export function fakeSupabase() {
     if (url.pathname === "/storage/v1/object/sign/acla-renders") {
       return send(body.paths.map((path) => ({ error: null, path, signedURL: `/object/sign/acla-renders/${path}?token=test` })));
     }
+    if (url.pathname === "/rest/v1/rpc/acla_import_variant_metrics") {
+      // Mesma regra da função no banco: métrica ausente preserva o valor gravado.
+      const fields = ["views", "likes", "comments", "shares", "product_clicks", "orders", "gmv_brl"];
+      for (const entry of body.entries) {
+        const cumulative = entry.cumulative ?? false;
+        let row = tables.variant_metrics.find(
+          (m) => m.variant_id === entry.variant_id && m.metric_day === entry.metric_day && m.cumulative === cumulative,
+        );
+        if (!row) {
+          row = { variant_id: entry.variant_id, user_id: account.id, metric_day: entry.metric_day, cumulative, ...Object.fromEntries(fields.map((f) => [f, 0])) };
+          tables.variant_metrics.push(row);
+        }
+        for (const f of fields) if (entry[f] !== undefined) row[f] = entry[f];
+      }
+      return send(body.entries.length);
+    }
     const table = url.pathname.match(/^\/rest\/v1\/(\w+)$/)?.[1];
     if (!table || !tables[table]) return send([]);
     const rows = tables[table];

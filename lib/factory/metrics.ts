@@ -2,26 +2,30 @@
 // Os nomes de coluna variam por idioma e versão do relatório, então cada
 // métrica aceita vários nomes; o vídeo é identificado pelo ID ou pelo link.
 
+export const metricFields = ["views", "likes", "comments", "shares", "product_clicks", "orders", "gmv_brl"] as const;
+export type MetricField = (typeof metricFields)[number];
+
+/**
+ * Uma linha da planilha. `values` só traz as métricas que vieram preenchidas:
+ * coluna ausente ou célula vazia não aparece (preserva o que já está gravado);
+ * zero escrito na planilha aparece como 0.
+ */
 export type MetricRow = {
   videoId: string;
   day: string | null;
-  views: number;
-  likes: number;
-  comments: number;
-  shares: number;
-  product_clicks: number;
-  orders: number;
-  gmv_brl: number;
+  values: Partial<Record<MetricField, number>>;
 };
+
+type Column = "videoId" | "day" | MetricField;
 
 export type ParsedMetrics = {
   rows: MetricRow[];
-  columns: Partial<Record<keyof MetricRow, string>>;
+  columns: Partial<Record<Column, string>>;
   skipped: number;
   errors: string[];
 };
 
-const aliases: Record<keyof MetricRow, string[]> = {
+const aliases: Record<Column, string[]> = {
   videoId: ["video id", "id do video", "id video", "video link", "link do video", "url do video", "video url", "link", "video"],
   day: ["date", "data", "dia", "day"],
   views: ["video views", "views", "visualizacoes do video", "visualizacoes", "reproducoes", "vv"],
@@ -35,7 +39,7 @@ const aliases: Record<keyof MetricRow, string[]> = {
 
 export function normalizeHeader(value: string) {
   return value
-    .replace(/^﻿/, "")
+    .replace(/^\uFEFF/, "")
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase()
@@ -44,11 +48,11 @@ export function normalizeHeader(value: string) {
     .trim();
 }
 
-/** CSV com vírgula, ponto e vírgula ou tab; aspas duplas; BOM do Excel. */
-export function parseCsv(text: string): string[][] {
-  const clean = text.replace(/^﻿/, "");
-  const firstLine = clean.slice(0, clean.search(/\r?\n/) === -1 ? clean.length : clean.search(/\r?\n/));
-  const delimiter = [";", "\t", ","].sort((a, b) => firstLine.split(b).length - firstLine.split(a).length)[0];
+export const delimiters = [",", ";", "\t"] as const;
+
+/** CSV com aspas duplas e BOM do Excel, no separador informado. */
+export function parseCsv(text: string, delimiter: string = ","): string[][] {
+  const clean = text.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -83,6 +87,8 @@ export function parseCsv(text: string): string[][] {
   if (row.some((value) => value.trim())) rows.push(row);
   return rows;
 }
+
+const blank = (raw: string) => /^\s*(-{1,2}|—)?\s*$/.test(raw);
 
 /** Aceita 1.234,56 / 1,234.56 / R$ 49,90 / 1,2 mil / 3.4K / 12%. */
 export function parseNumber(raw: string) {
@@ -132,20 +138,37 @@ function iso(year: number, month: number, day: number) {
   return date.toISOString().slice(0, 10);
 }
 
+const isVideoHeader = (cell: string) => aliases.videoId.includes(normalizeHeader(cell));
+
+/**
+ * Escolhe o separador pela linha de cabeçalho (a que tem a coluna do vídeo),
+ * não pela primeira linha: relatórios costumam trazer títulos antes dele.
+ */
+function locateHeader(text: string) {
+  let best: { table: string[][]; headerIndex: number; width: number } | null = null;
+  for (const delimiter of delimiters) {
+    const table = parseCsv(text, delimiter);
+    const headerIndex = table.findIndex((row) => row.length > 1 && row.some(isVideoHeader));
+    if (headerIndex === -1) continue;
+    const width = table[headerIndex].filter((cell) => cell.trim()).length;
+    if (!best || width > best.width) best = { table, headerIndex, width };
+  }
+  return best;
+}
+
 export function parseMetrics(text: string): ParsedMetrics {
-  const table = parseCsv(text);
-  const errors: string[] = [];
-  if (table.length < 2) return { rows: [], columns: {}, skipped: 0, errors: ["A planilha está vazia."] };
-  // Alguns relatórios trazem linhas de título antes do cabeçalho.
-  const headerIndex = table.findIndex((row) => row.some((cell) => aliases.videoId.includes(normalizeHeader(cell))));
-  if (headerIndex === -1) {
+  if (!text.replace(/^\uFEFF/, "").trim()) return { rows: [], columns: {}, skipped: 0, errors: ["A planilha está vazia."] };
+  const located = locateHeader(text);
+  if (!located) {
     return { rows: [], columns: {}, skipped: 0, errors: ["Não encontrei a coluna do vídeo (ID ou link do vídeo)."] };
   }
+  const { table, headerIndex } = located;
+  const errors: string[] = [];
   const header = table[headerIndex].map(normalizeHeader);
-  const index: Partial<Record<keyof MetricRow, number>> = {};
+  const index: Partial<Record<Column, number>> = {};
   const columns: ParsedMetrics["columns"] = {};
   const used = new Set<number>();
-  for (const key of Object.keys(aliases) as (keyof MetricRow)[]) {
+  for (const key of Object.keys(aliases) as Column[]) {
     for (const alias of aliases[key]) {
       const i = header.findIndex((name, position) => !used.has(position) && name === alias);
       // Prefixo só para nomes compostos: "video" não pode capturar "video views".
@@ -161,34 +184,33 @@ export function parseMetrics(text: string): ParsedMetrics {
       }
     }
   }
-  if (index.views === undefined && index.orders === undefined) {
-    errors.push("Não encontrei colunas de visualizações nem de pedidos.");
+  if (!metricFields.some((field) => index[field] !== undefined)) {
+    errors.push("Não encontrei colunas de métricas (visualizações, cliques, pedidos ou GMV).");
   }
   const rows: MetricRow[] = [];
   let skipped = 0;
   for (const cells of table.slice(headerIndex + 1)) {
     const videoId = parseVideoId(cells[index.videoId!] ?? "");
-    if (!videoId) {
+    const day = index.day === undefined ? null : parseDay(cells[index.day] ?? "");
+    if (!videoId || (index.day !== undefined && !day)) {
       skipped++;
       continue;
     }
-    const number = (key: keyof MetricRow) => (index[key] === undefined ? 0 : parseNumber(cells[index[key]!] ?? ""));
-    const row: MetricRow = {
-      videoId,
-      day: index.day === undefined ? null : parseDay(cells[index.day] ?? ""),
-      views: Math.round(number("views")),
-      likes: Math.round(number("likes")),
-      comments: Math.round(number("comments")),
-      shares: Math.round(number("shares")),
-      product_clicks: Math.round(number("product_clicks")),
-      orders: Math.round(number("orders")),
-      gmv_brl: Math.round(number("gmv_brl") * 100) / 100,
-    };
-    if (Object.values(row).some((value) => typeof value === "number" && Number.isNaN(value)) || (index.day !== undefined && !row.day)) {
+    const values: MetricRow["values"] = {};
+    let invalid = false;
+    for (const field of metricFields) {
+      if (index[field] === undefined) continue;
+      const raw = cells[index[field]!] ?? "";
+      if (blank(raw)) continue;
+      const number = parseNumber(raw);
+      if (Number.isNaN(number)) invalid = true;
+      else values[field] = field === "gmv_brl" ? Math.round(number * 100) / 100 : Math.round(number);
+    }
+    if (invalid || !Object.keys(values).length) {
       skipped++;
       continue;
     }
-    rows.push(row);
+    rows.push({ videoId, day, values });
   }
   return { rows, columns, skipped, errors };
 }
