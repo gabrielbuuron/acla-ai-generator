@@ -37,6 +37,15 @@
         "url": "={{ $env.ACLA_BASE_URL }}/api/automation/ready",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-vercel-protection-bypass",
+              "value": "={{ $env.ACLA_VERCEL_BYPASS || \"\" }}"
+            }
+          ]
+        },
         "options": {}
       },
       "id": "f1b548ca-e92b-4a82-a450-777111409f83",
@@ -98,6 +107,15 @@
         "url": "={{ $env.ACLA_BASE_URL }}/api/automation/ready",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-vercel-protection-bypass",
+              "value": "={{ $env.ACLA_VERCEL_BYPASS || \"\" }}"
+            }
+          ]
+        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ ids: [$('Um vídeo por mensagem').item.json.id] }) }}",
