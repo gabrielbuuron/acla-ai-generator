@@ -8,9 +8,10 @@
     "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "npm run build && node --test tests/e2e/ai-video.test.mjs",
+    "test:e2e": "npm run build && node --test --test-concurrency=1 tests/e2e/*.test.mjs",
     "prebuild": "node scripts/prepare-video-assets.mjs",
-    "predev": "node scripts/prepare-video-assets.mjs"
+    "predev": "node scripts/prepare-video-assets.mjs",
+    "worker": "node worker/index.ts"
   },
   "type": "module",
   "private": true,
@@ -20,12 +21,14 @@
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.2",
     "@tailwindcss/postcss": "^4.3.5",
+    "ai": "^7.0.188",
     "fix-webm-duration": "^1.0.6",
     "lucide-react": "^1.77.0",
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
