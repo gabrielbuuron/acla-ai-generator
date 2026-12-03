@@ -1,0 +1,10 @@
+{
+  "name": "acla-render-worker",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": { "start": "node index.ts" },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.119.2"
+  }
+}
