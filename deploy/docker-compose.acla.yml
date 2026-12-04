@@ -23,6 +23,8 @@ services:
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       ACLA_BASE_URL: ${ACLA_BASE_URL:?defina ACLA_BASE_URL}
       ACLA_TELEGRAM_CHAT_ID: ${ACLA_TELEGRAM_CHAT_ID:-}
+      # Só para apontar o n8n a um preview protegido da Vercel.
+      ACLA_VERCEL_BYPASS: ${ACLA_VERCEL_BYPASS:-}
     volumes:
       - acla_n8n_data:/home/node/.n8n
     networks:

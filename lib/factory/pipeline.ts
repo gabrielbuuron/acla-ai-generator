@@ -1,6 +1,6 @@
 import type { LanguageModel } from "ai";
 import { aiReviewedVariant } from "./ai.ts";
-import { planBatch, templateVariant, variantCode } from "./generator.ts";
+import { planBatch, templateVariant, variantCode, type Combo } from "./generator.ts";
 import { reviewVariant } from "./review.ts";
 import type { Brief, Duration, ProductInfo, ReviewedVariant, VariantFormat } from "./types.ts";
 
@@ -14,6 +14,8 @@ export type BatchOptions = {
   /** Sem modelo, usa só os modelos de roteiro. */
   model?: LanguageModel | null;
   concurrency?: number;
+  /** Combinações decididas pelo aprendizado; sem elas, distribui por igual. */
+  combos?: Combo[];
 };
 
 export type BatchResult = { variants: ReviewedVariant[]; aiFailures: number };
@@ -24,7 +26,7 @@ export type BatchResult = { variants: ReviewedVariant[]; aiFailures: number };
  */
 export async function generateBatch(options: BatchOptions): Promise<BatchResult> {
   const { product, brief, batchId, model } = options;
-  const combos = planBatch(brief, options.count, options.durations, options.formats);
+  const combos = options.combos?.length ? options.combos : planBatch(brief, options.count, options.durations, options.formats);
   const results: ReviewedVariant[] = new Array(combos.length);
   let aiFailures = 0;
   let next = 0;

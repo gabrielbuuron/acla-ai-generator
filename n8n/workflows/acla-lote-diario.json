@@ -38,6 +38,15 @@
         "url": "={{ $env.ACLA_BASE_URL }}/api/automation/daily-batch",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-vercel-protection-bypass",
+              "value": "={{ $env.ACLA_VERCEL_BYPASS || \"\" }}"
+            }
+          ]
+        },
         "options": {
           "timeout": 300000
         }
@@ -58,7 +67,56 @@
       },
       "retryOnFail": true,
       "maxTries": 2,
-      "waitBetweenTries": 60000
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.ACLA_TELEGRAM_CHAT_ID }}",
+        "text": "={{ (() => { const items = $json.products || []; const lines = items.map(p => '• ' + p.product + ': ' + (p.generated ? p.generated + ' geradas, ' + p.queued + ' na fila' + (p.source === 'template' ? ' (modelos, sem IA)' : '') + (p.learning ? ' · com aprendizado' : '') + (p.skipped ? ' · ' + p.skipped : '') : p.skipped)); return '📦 Lote do dia: ' + ($json.generated || 0) + ' variações, ' + ($json.queued || 0) + ' na fila de render\\n\\n' + (lines.length ? lines.join('\\n') : 'Nenhum produto ativo.'); })() }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "4321d898-7ef0-48fd-a829-5b9e785805c3",
+      "name": "Resumo no Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        520,
+        -100
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "ACLA · Telegram"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.ACLA_TELEGRAM_CHAT_ID }}",
+        "text": "=⚠️ ACLA · Lote diário falhou\n\n{{ ($json.error && ($json.error.description || $json.error.message)) || 'erro sem detalhe' }}\n\nAbra o n8n do ACLA para ver a execução.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "ead8aca6-1273-4740-8cd6-e9cbd5706ad5",
+      "name": "Avisar falha",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        520,
+        100
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "ACLA · Telegram"
+        }
+      }
     }
   ],
   "connections": {
@@ -78,6 +136,24 @@
         [
           {
             "node": "Gerar lote do dia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar lote do dia": {
+      "main": [
+        [
+          {
+            "node": "Resumo no Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar falha",
             "type": "main",
             "index": 0
           }

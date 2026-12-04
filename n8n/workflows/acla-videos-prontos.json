@@ -37,6 +37,15 @@
         "url": "={{ $env.ACLA_BASE_URL }}/api/automation/ready",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-vercel-protection-bypass",
+              "value": "={{ $env.ACLA_VERCEL_BYPASS || \"\" }}"
+            }
+          ]
+        },
         "options": {}
       },
       "id": "f1b548ca-e92b-4a82-a450-777111409f83",
@@ -52,7 +61,11 @@
           "id": "",
           "name": "ACLA · Automação"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -98,6 +111,15 @@
         "url": "={{ $env.ACLA_BASE_URL }}/api/automation/ready",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-vercel-protection-bypass",
+              "value": "={{ $env.ACLA_VERCEL_BYPASS || \"\" }}"
+            }
+          ]
+        },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ ids: [$('Um vídeo por mensagem').item.json.id] }) }}",
@@ -115,6 +137,33 @@
         "httpHeaderAuth": {
           "id": "",
           "name": "ACLA · Automação"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.ACLA_TELEGRAM_CHAT_ID }}",
+        "text": "=⚠️ ACLA · Vídeos prontos falhou\n\n{{ ($json.error && ($json.error.description || $json.error.message)) || 'erro sem detalhe' }}\n\nAbra o n8n do ACLA para ver a execução.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "75214f46-af83-4628-b378-fc356736807d",
+      "name": "Avisar falha",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        200
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "ACLA · Telegram"
         }
       }
     }
@@ -136,6 +185,13 @@
         [
           {
             "node": "Um vídeo por mensagem",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Avisar falha",
             "type": "main",
             "index": 0
           }

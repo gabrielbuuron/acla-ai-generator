@@ -104,3 +104,52 @@ Veja `n8n/README.md`: um lote diário às 6h e o aviso de vídeos prontos às 8h
 ### Uso pessoal
 
 O cadastro de contas novas fica fechado, a menos que `ACLA_ALLOW_SIGNUP=true`. As campanhas são sempre do Brasil, em reais.
+
+## Conta TikTok Shop (criador afiliado)
+
+O painel **Conta TikTok Shop**, no topo da Fábrica, liga a conta de criador afiliado ao ACLA pela API oficial da TikTok Shop. Por enquanto ele só lê o perfil, como prova de que a conexão funciona. A publicação continua manual, e as métricas por vídeo continuam vindo do CSV.
+
+Como funciona:
+
+- "Conectar conta de criador" abre a autorização de criador da TikTok (`shop.tiktok.com/alliance/creator/auth`). O `state` fica num cookie de 10 minutos e precisa voltar igual no retorno.
+- O retorno (`/api/tiktok/callback`) troca o código por tokens (`auth.tiktok-shops.com/api/v2/token/get`), recusa conta que não seja de criador (`user_type` 1) e lê o perfil (`GET /affiliate_creator/202508/profiles`, escopo `creator.affiliate.info`), com chamada assinada em HMAC-SHA256.
+- Os tokens ficam em `tiktok_connections`, cifrados com AES-256-GCM pela chave `ACLA_TOKEN_KEY`, que fica fora do banco. O navegador e o próprio usuário só leem o status da conexão.
+- "Testar conexão" renova o token quando falta menos de um dia para vencer e lê o perfil de novo. "Desconectar" apaga a conexão e os tokens do ACLA.
+
+Para ativar:
+
+1. No Partner Center, crie ou abra o app do ACLA do tipo criador/afiliado e habilite o escopo de informações de afiliado. A TikTok precisa liberar o app para autorização de criador.
+2. Cadastre a URL de retorno `https://<endereço do app>/api/tiktok/callback`.
+3. Na Vercel, defina `TIKTOK_SHOP_APP_KEY`, `TIKTOK_SHOP_APP_SECRET` e `ACLA_TOKEN_KEY` (gerada com `openssl rand -hex 32`), além de `SUPABASE_SECRET_KEY`.
+4. Aplique a migration `supabase/migrations/20261204054452_tiktok_connection.sql`.
+
+## Aprendizado por variação
+
+Em **Fábrica de criativos**, o ciclo "posta, mede, aprende" tem quatro passos:
+
+1. **Registrar a publicação.** Cada vídeo pronto tem um campo para colar o link do TikTok. O link fica preso à variação, e o banco guarda o ID do vídeo (`tiktok_video_id`), que não pode se repetir.
+2. **Importar métricas.** Em **Resultados e aprendizado**, envie o CSV exportado do Seller Center ou do TikTok Studio. O importador (`lib/factory/metrics.ts`):
+   - reconhece colunas em português ou inglês: ID ou link do vídeo, data, visualizações, cliques no produto, pedidos e GMV;
+   - detecta o separador (vírgula, ponto e vírgula ou tab) pela linha de cabeçalho, não pela primeira linha, então títulos antes do cabeçalho não atrapalham;
+   - aceita números no formato brasileiro ou americano;
+   - trata linhas com data como valores diários (somam). Sem coluna de data, considera o total acumulado do vídeo, e vale o mais recente;
+   - grava pela função `acla_import_variant_metrics`, que mescla os dados: coluna ausente ou célula vazia preserva o que já estava gravado, e um zero escrito na planilha grava 0. Assim, importar visualizações numa planilha e pedidos em outra não zera nada.
+3. **Painel.** Mostra views, pedidos, pedidos por mil views e GMV por ângulo e por formato. Cada vídeo publicado mostra os próprios números.
+4. **Próximo lote** (`lib/factory/learning.ts`). Quando alguma combinação de ângulo e formato já vendeu:
+   - cerca de 70% das vagas repetem as combinações que venderam, escolhidas por amostragem de Thompson sobre a taxa de pedidos por mil views, com no máximo 3 por lote;
+   - o restante testa as combinações com menos dados;
+   - o lote manual e o lote diário do n8n usam a mesma regra. Combinação com visualizações e nenhum pedido não volta.
+
+A migration `supabase/migrations/20261203193536_variant_learning.sql` cria os campos de publicação e a tabela `variant_metrics`, com RLS por dono. Só aceita métricas de variações publicadas.
+
+A migration `supabase/migrations/20261204054442_daily_batch_lock.sql` cria a trava do lote diário (`daily_batch_runs` e `acla_claim_daily_batch`), usada só pela automação: um lote por produto por dia, mesmo com chamadas simultâneas. O código da rota depende dela; aplique a migration antes de usar o lote diário.
+
+### CI
+
+`.github/workflows/ci.yml` roda a cada PR e a cada push em `claude/**` e `codex/**`:
+
+- typecheck;
+- testes, incluindo a renderização real com ffmpeg;
+- build;
+- testes ponta a ponta com Chromium;
+- `docker build` do worker, com conferência de ffmpeg/drawtext e da fonte.

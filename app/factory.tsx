@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Sparkles,
   Trash2,
+  TrendingUp,
   TriangleAlert,
   WandSparkles,
 } from "lucide-react";
@@ -30,9 +31,25 @@ import {
   type VariantFormat,
 } from "@/lib/factory/types";
 import type { database } from "@/lib/supabase";
+import {
+  armStats,
+  breakdown,
+  perThousand,
+  variantResults,
+  type MetricRecord,
+  type Totals,
+} from "@/lib/factory/learning";
 import { ClipUploader } from "./clip-uploader";
 import { CopyButton } from "./copy-button";
-import { deleteAsset, generateVariants, saveBrief, updateAssetTags, variantAction } from "./factory-actions";
+import {
+  deleteAsset,
+  generateVariants,
+  importMetrics,
+  publishVariant,
+  saveBrief,
+  updateAssetTags,
+  variantAction,
+} from "./factory-actions";
 import { SubmitButton } from "./submit-button";
 
 type Database = NonNullable<Awaited<ReturnType<typeof database>>>;
@@ -55,8 +72,13 @@ type Variant = {
   render_path: string | null;
   render_report: { passed: boolean; checks: { id: string; label: string; passed: boolean; detail: string }[] } | null;
   render_error: string | null;
+  published_url: string | null;
   updated_at: string;
 };
+
+const integer = new Intl.NumberFormat("pt-BR");
+const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const rate = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 
 const roles: Record<SceneRole, string> = {
   gancho: "Gancho",
@@ -129,7 +151,17 @@ function VariantActions({ variant, productId }: { variant: Variant; productId: s
   }
 }
 
-function VariantItem({ variant, productId, videoUrl }: { variant: Variant; productId: string; videoUrl?: string }) {
+function VariantItem({
+  variant,
+  productId,
+  videoUrl,
+  result,
+}: {
+  variant: Variant;
+  productId: string;
+  videoUrl?: string;
+  result?: Totals;
+}) {
   const failed = variant.review.checks.filter((check) => !check.passed);
   return (
     <li id={"variacao-" + variant.id}>
@@ -151,6 +183,27 @@ function VariantItem({ variant, productId, videoUrl }: { variant: Variant; produ
             <CopyButton text={variant.caption} />
           </div>
         </div>
+      )}
+      {variant.status === "rendered" && !variant.published_url && (
+        <form action={publishVariant} className="form-grid publish-form">
+          <input type="hidden" name="id" value={variant.id} />
+          <input type="hidden" name="product_id" value={productId} />
+          <label>
+            Postou? Cole o link do vídeo no TikTok
+            <input name="published_url" type="url" required maxLength={2048} placeholder="https://www.tiktok.com/@perfil/video/123" />
+          </label>
+          <SubmitButton className="secondary" pendingText="Registrando…">Registrar publicação</SubmitButton>
+        </form>
+      )}
+      {variant.published_url && (
+        <p className="variant-metrics">
+          <a className="text-link" href={variant.published_url} target="_blank" rel="noreferrer">
+            Ver no TikTok
+          </a>
+          {result && result.views > 0
+            ? ` · ${integer.format(result.views)} views · ${integer.format(result.orders)} pedidos · ${rate.format(perThousand(result.orders, result.views))} por mil views · ${money.format(result.gmv)}`
+            : " · aguardando métricas (importe a planilha em Resultados)"}
+        </p>
       )}
       {variant.status === "render_failed" && variant.render_error && (
         <p className="notice error">
@@ -231,7 +284,7 @@ export async function Factory({ db, params }: { db: Database; params: Query }) {
     db.from("media_assets").select("id,path,kind,tags,duration_seconds").eq("product_id", product.id).order("created_at", { ascending: false }),
     db
       .from("creative_variants")
-      .select("id,code,angle,format,duration_seconds,hook,scenes,caption,source,review,score,status,render_path,render_report,render_error,updated_at")
+      .select("id,code,angle,format,duration_seconds,hook,scenes,caption,source,review,score,status,render_path,render_report,render_error,published_url,updated_at")
       .eq("product_id", product.id)
       .order("updated_at", { ascending: false })
       .limit(120),
@@ -243,17 +296,34 @@ export async function Factory({ db, params }: { db: Database; params: Query }) {
   const assets = (assetResult.data ?? []) as Asset[];
   const variants = ((variantResult.data ?? []) as Variant[]).map((v) => ({ ...v, score: Number(v.score) }));
   const rendered = variants.filter((v) => v.status === "rendered" && v.render_path);
+  const published = variants.filter((v) => v.published_url);
+  const metricResult = published.length
+    ? await db
+        .from("variant_metrics")
+        .select("variant_id,metric_day,cumulative,views,product_clicks,orders,gmv_brl")
+        .in("variant_id", published.map((v) => v.id))
+    : { data: [], error: null };
+  const results = variantResults(published, (metricResult.data ?? []) as MetricRecord[]);
+  const resultById = new Map(results.map((r) => [r.id, r]));
+  const measured = results.filter((r) => r.views > 0);
+  const learning = armStats(measured).length > 0;
   const signed = rendered.length
     ? (await db.storage.from("acla-renders").createSignedUrls(rendered.map((v) => v.render_path!), 3600)).data ?? []
     : [];
   const urls = new Map(signed.map((s) => [s.path, s.signedUrl]));
-  const loadError = [briefResult, assetResult, variantResult].some((r) => r.error);
+  const loadError = [briefResult, assetResult, variantResult, metricResult].some((r) => r.error);
 
   const covered = new Set(assets.flatMap((a) => a.tags));
   const hookVideo = assets.some((a) => a.kind === "video" && (a.tags.includes("produto") || a.tags.includes("unboxing")));
   const missingTags = (Object.keys(shotTags) as ShotTag[]).filter((tag) => !covered.has(tag));
   const groups: { title: string; icon: typeof Film; items: Variant[]; open?: boolean }[] = [
-    { title: "Prontos para postar", icon: CircleCheck, items: rendered, open: true },
+    {
+      title: "Publicados",
+      icon: TrendingUp,
+      items: published.sort((a, b) => (resultById.get(b.id)?.orders ?? 0) - (resultById.get(a.id)?.orders ?? 0)),
+      open: true,
+    },
+    { title: "Prontos para postar", icon: CircleCheck, items: rendered.filter((v) => !v.published_url), open: true },
     { title: "Na fila", icon: Clapperboard, items: variants.filter((v) => v.status === "render_queued" || v.status === "rendering"), open: true },
     { title: "Para revisar", icon: ListChecks, items: variants.filter((v) => v.status === "draft" || v.status === "approved").sort((a, b) => b.score - a.score), open: true },
     { title: "Com problema", icon: TriangleAlert, items: variants.filter((v) => v.status === "render_failed"), open: true },
@@ -356,6 +426,7 @@ export async function Factory({ db, params }: { db: Database; params: Query }) {
           <header className="panel-head">
             <h2><WandSparkles size={18} /> Gerar lote</h2>
             <span className="pill">{aiConfigured() ? "IA ativa" : "Modelos de roteiro"}</span>
+            {learning && <span className="pill ok">Aprendizado ativo</span>}
           </header>
           {completeness.ready ? (
             <form action={generateVariants} className="form-grid">
@@ -374,6 +445,9 @@ export async function Factory({ db, params }: { db: Database; params: Query }) {
                 <label className="check"><input type="checkbox" name="duration" value="30" /> 30 s</label>
               </fieldset>
               <p className="creative-help">
+                {learning
+                  ? "Com as vendas registradas, cerca de 70% do lote repete os ângulos e formatos que mais vendem e 30% testa os que têm menos dados. "
+                  : ""}
                 O lote cobre ângulos diferentes (dor, resultado, curiosidade, prova, oferta, objeção) nos 4 formatos. Cada roteiro recebe nota de 0 a 10 e só os com nota {passingScore} ou mais podem virar vídeo.
                 {!aiConfigured() && " Para roteiros escritos por IA, configure AI_GATEWAY_API_KEY no servidor."}
               </p>
@@ -386,6 +460,60 @@ export async function Factory({ db, params }: { db: Database; params: Query }) {
           )}
         </section>
       </div>
+
+      <section className="panel" id="resultados">
+        <header className="panel-head">
+          <h2><TrendingUp size={18} /> Resultados e aprendizado</h2>
+          <span className="pill">{measured.length} vídeo(s) com métricas</span>
+        </header>
+        <form action={importMetrics} className="form-grid">
+          <input type="hidden" name="product_id" value={product.id} />
+          <label>
+            Planilha de desempenho dos vídeos (CSV)
+            <input name="file" type="file" accept=".csv,text/csv" required />
+          </label>
+          <p className="creative-help">
+            Exporte o relatório de vídeos do Seller Center ou do TikTok Studio e salve como CSV. O ACLA reconhece as colunas em português ou
+            inglês (ID ou link do vídeo, data, visualizações, cliques no produto, pedidos e GMV) e liga cada linha à variação pelo link registrado.
+          </p>
+          <SubmitButton className="secondary" pendingText="Importando…">Importar métricas</SubmitButton>
+        </form>
+        {measured.length > 0 ? (
+          <div className="results-grid">
+            {(["angle", "format"] as const).map((by) => (
+              <table key={by} className="results-table">
+                <caption>{by === "angle" ? "Por ângulo" : "Por formato"}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{by === "angle" ? "Ângulo" : "Formato"}</th>
+                    <th scope="col">Vídeos</th>
+                    <th scope="col">Views</th>
+                    <th scope="col">Pedidos</th>
+                    <th scope="col">Por mil views</th>
+                    <th scope="col">GMV</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {breakdown(measured, by).map((row) => (
+                    <tr key={row.label}>
+                      <th scope="row">{row.label}</th>
+                      <td>{row.videos}</td>
+                      <td>{integer.format(row.views)}</td>
+                      <td>{integer.format(row.orders)}</td>
+                      <td>{rate.format(perThousand(row.orders, row.views))}</td>
+                      <td>{money.format(row.gmv)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ))}
+          </div>
+        ) : (
+          <p className="form-hint">
+            Registre o link de cada vídeo postado e importe a planilha. Com os primeiros números, o próximo lote passa a repetir o que vende.
+          </p>
+        )}
+      </section>
 
       <section className="panel" id="variacoes">
         <header className="panel-head">
@@ -413,6 +541,7 @@ export async function Factory({ db, params }: { db: Database; params: Query }) {
                       variant={variant}
                       productId={product.id}
                       videoUrl={variant.render_path ? urls.get(variant.render_path) ?? undefined : undefined}
+                      result={resultById.get(variant.id)}
                     />
                   ))}
                 </ul>
