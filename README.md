@@ -121,7 +121,7 @@ Para ativar:
 1. No Partner Center, crie ou abra o app do ACLA do tipo criador/afiliado e habilite o escopo de informações de afiliado. A TikTok precisa liberar o app para autorização de criador.
 2. Cadastre a URL de retorno `https://<endereço do app>/api/tiktok/callback`.
 3. Na Vercel, defina `TIKTOK_SHOP_APP_KEY`, `TIKTOK_SHOP_APP_SECRET` e `ACLA_TOKEN_KEY` (gerada com `openssl rand -hex 32`), além de `SUPABASE_SECRET_KEY`.
-4. Aplique a migration `supabase/migrations/20261203202000_tiktok_connection.sql`.
+4. Aplique a migration `supabase/migrations/20261204054452_tiktok_connection.sql`.
 
 ## Aprendizado por variação
 
@@ -142,7 +142,7 @@ Em **Fábrica de criativos**, o ciclo "posta, mede, aprende" tem quatro passos:
 
 A migration `supabase/migrations/20261203193536_variant_learning.sql` cria os campos de publicação e a tabela `variant_metrics`, com RLS por dono. Só aceita métricas de variações publicadas.
 
-A migration `supabase/migrations/20261203201000_daily_batch_lock.sql` cria a trava do lote diário (`daily_batch_runs` e `acla_claim_daily_batch`), usada só pela automação: um lote por produto por dia, mesmo com chamadas simultâneas. O código da rota depende dela; aplique a migration antes de usar o lote diário.
+A migration `supabase/migrations/20261204054442_daily_batch_lock.sql` cria a trava do lote diário (`daily_batch_runs` e `acla_claim_daily_batch`), usada só pela automação: um lote por produto por dia, mesmo com chamadas simultâneas. O código da rota depende dela; aplique a migration antes de usar o lote diário.
 
 ### CI
 

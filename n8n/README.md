@@ -35,7 +35,7 @@ O n8n limita a espera entre tentativas a 5 segundos.
    - **ACLA · Automação** (tipo *Header Auth*): nome `Authorization`, valor `Bearer <ACLA_AUTOMATION_SECRET>`;
    - **ACLA · Telegram** (tipo *Telegram API*): token do bot criado no @BotFather.
 4. Importe `n8n/workflows/acla-lote-diario.json` e `n8n/workflows/acla-videos-prontos.json` e selecione as credenciais em cada nó HTTP e em cada nó do Telegram (o lote diário também usa o Telegram). Deixe o agendamento do lote diário desligado até aplicar a trava do banco.
-5. Teste manualmente o `ACLA · Lote diário`. A resposta lista quantas variações foram geradas e quantas entraram na fila. Uma segunda execução no mesmo dia responde "lote de hoje já existe". A trava fica no banco (`daily_batch_runs`, migration `20261203201000_daily_batch_lock.sql`): mesmo com duas chamadas ao mesmo tempo, só uma gera o lote de cada produto. Se a geração falhar, a reserva é liberada; se a chamada morrer no meio, a reserva sem variações expira em 15 minutos.
+5. Teste manualmente o `ACLA · Lote diário`. A resposta lista quantas variações foram geradas e quantas entraram na fila. Uma segunda execução no mesmo dia responde "lote de hoje já existe". A trava fica no banco (`daily_batch_runs`, migration `20261204054442_daily_batch_lock.sql`): mesmo com duas chamadas ao mesmo tempo, só uma gera o lote de cada produto. Se a geração falhar, a reserva é liberada; se a chamada morrer no meio, a reserva sem variações expira em 15 minutos.
 
 Para gerar de novo no mesmo dia, chame a rota com `?force=1`.
 
