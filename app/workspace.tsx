@@ -30,6 +30,7 @@ import {
   Target,
   Video,
   Wallet,
+  WandSparkles,
 } from "lucide-react";
 import { database } from "@/lib/supabase";
 import {
@@ -41,11 +42,13 @@ import {
   safeHttpUrl,
 } from "@/lib/domain";
 import { authenticate, save, signOut } from "./actions";
+import { Factory } from "./factory";
 
 export const sections = {
   dashboard: { label: "Visão geral", href: "/", icon: LayoutDashboard },
   produtos: { label: "Produtos", href: "/produtos", icon: Package },
   campanhas: { label: "Campanhas", href: "/campanhas", icon: Target },
+  criativos: { label: "Fábrica de criativos", href: "/criativos", icon: WandSparkles },
   videos: { label: "Estúdio de vídeo", href: "/videos", icon: Clapperboard },
   calendario: { label: "Calendário", href: "/calendario", icon: CalendarDays },
   notificacoes: { label: "Notificações", href: "/notificacoes", icon: Bell },
@@ -148,15 +151,17 @@ function Login({
           >
             Entrar
           </SubmitButton>
-          <SubmitButton
-            className="secondary"
-            name="mode"
-            value="signup"
-            pendingText="Criando conta…"
-            disabled={!configured}
-          >
-            Criar conta
-          </SubmitButton>
+          {process.env.ACLA_ALLOW_SIGNUP === "true" && (
+            <SubmitButton
+              className="secondary"
+              name="mode"
+              value="signup"
+              pendingText="Criando conta…"
+              disabled={!configured}
+            >
+              Criar conta
+            </SubmitButton>
+          )}
         </div>
       </form>
     </section>
@@ -167,6 +172,7 @@ const errors: Record<string, string> = {
   dados: "Confira os campos e tente novamente.",
   configuracao: "Configure a conexão com o Supabase.",
   cadastro: "Não foi possível criar a conta. Confira o e-mail e a senha.",
+  "cadastro-fechado": "Este workspace é de uso pessoal. O cadastro de novas contas está fechado.",
   login:
     "Não foi possível entrar. Confira suas credenciais e a confirmação do e-mail.",
   confirmacao: "O link de confirmação é inválido ou expirou.",
@@ -184,7 +190,24 @@ const errors: Record<string, string> = {
   "ia-status":
     "Não foi possível atualizar o pedido. Tente novamente mais tarde.",
   gravacao: "Não foi possível salvar. Atualize a página e tente novamente.",
+  "ficha-incompleta": "Preencha dor, benefício principal e prova na ficha de venda para gerar o lote.",
+  preco: "Informe o preço em reais, por exemplo 49,90.",
+  variacao: "Não foi possível mudar esta variação. Atualize a página e tente de novo.",
+  nota: "Só variações com nota 8 ou mais podem virar vídeo.",
+  etiqueta: "Marque pelo menos uma etiqueta para o clipe.",
 };
+
+function successMessage(params: Query) {
+  const factory: Record<string, string> = {
+    ficha: "Ficha de venda salva.",
+    lote:
+      (params.fonte === "ia" ? "Lote gerado com IA e revisado." : "Lote gerado com os modelos de roteiro e revisado.") +
+      (params.falhas ? ` A IA falhou em ${params.falhas} roteiro(s); usei o modelo nesses casos.` : ""),
+    fila: "Variação na fila de renderização. O vídeo aparece em Prontos para postar quando o worker terminar.",
+    removido: "Item removido.",
+  };
+  return params.sucesso ? factory[params.sucesso] : undefined;
+}
 
 export async function Workspace({
   section,
@@ -295,7 +318,7 @@ export async function Workspace({
           )}
           {params.sucesso && (
             <p role="status" className="notice">
-              {params.sucesso === "email"
+              {successMessage(params) ?? (params.sucesso === "email"
                 ? "Verifique seu e-mail para confirmar a conta."
                 : params.sucesso === "revisao"
                   ? "Roteiro enviado para revisão."
@@ -307,7 +330,7 @@ export async function Workspace({
                         ? "Publicação registrada."
                         : params.sucesso === "ia-fila"
                           ? "Pedido de cena por IA registrado."
-                          : "Alteração salva."}
+                          : "Alteração salva.")}
             </p>
           )}
           {section === "entrar" ? (
@@ -810,7 +833,7 @@ function CampaignForm({
         </select>
       </label>
       <label>
-        Preço no mercado selecionado
+        Preço (R$)
         <input
           name="price_amount"
           type="number"
@@ -1199,6 +1222,7 @@ async function SectionContent({
           ?.from("markets")
           .select("country_code,name,default_locale,default_currency")
           .eq("enabled", true)
+          .eq("country_code", "BR")
           .order("name")
       : undefined,
     ["dashboard", "videos", "notificacoes"].includes(section)
@@ -1321,6 +1345,7 @@ async function SectionContent({
   const subtitles = {
     produtos: "Organize o catálogo usado nas campanhas e nos vídeos.",
     campanhas: "Defina produtos, preços e mercados para o TikTok Shop.",
+    criativos: "Ficha de venda, clipes e lotes de variações revisadas, prontas para renderizar.",
     videos: "Crie roteiros, prepare a revisão e acompanhe os jobs de geração.",
     calendario: "Organize o cronograma editorial do TikTok Shop.",
     notificacoes: "Acompanhe conclusões e falhas de geração de vídeo.",
@@ -1351,6 +1376,8 @@ async function SectionContent({
             Acessar conta
           </Link>
         </section>
+      ) : section === "criativos" ? (
+        <Factory db={db} params={params} />
       ) : section === "produtos" ? (
         <div className="detail-grid">
           <Panel icon={Plus} title="Novo produto">

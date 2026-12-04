@@ -1,0 +1,49 @@
+# Pilha isolada do ACLA: um n8n só do ACLA + o worker de renderização.
+# Projeto, rede, volume, porta e credenciais próprios: não encosta em nenhum
+# outro n8n ou fluxo que já rode no servidor.
+#
+#   cp acla.env.example acla.env   # preencha os valores
+#   docker compose --env-file acla.env -f docker-compose.acla.yml up -d --build
+name: acla
+
+services:
+  acla-n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.6
+    restart: unless-stopped
+    # Só no localhost; acesse por túnel SSH ou atrás do seu proxy com HTTPS.
+    ports:
+      - "127.0.0.1:5679:5678"
+    environment:
+      GENERIC_TIMEZONE: America/Sao_Paulo
+      TZ: America/Sao_Paulo
+      N8N_ENCRYPTION_KEY: ${ACLA_N8N_ENCRYPTION_KEY:?defina ACLA_N8N_ENCRYPTION_KEY}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      # Os fluxos do ACLA leem a URL do app e o chat do Telegram do ambiente.
+      # A liberação vale só para esta instância isolada.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      ACLA_BASE_URL: ${ACLA_BASE_URL:?defina ACLA_BASE_URL}
+      ACLA_TELEGRAM_CHAT_ID: ${ACLA_TELEGRAM_CHAT_ID:-}
+    volumes:
+      - acla_n8n_data:/home/node/.n8n
+    networks:
+      - acla
+
+  acla-render-worker:
+    build:
+      context: ..
+      dockerfile: worker/Dockerfile
+    restart: unless-stopped
+    # Ao parar, o worker termina o vídeo atual antes de sair.
+    stop_grace_period: 11m
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:?defina SUPABASE_URL}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:?defina SUPABASE_SECRET_KEY}
+    networks:
+      - acla
+
+volumes:
+  acla_n8n_data:
+
+networks:
+  acla:
+    name: acla

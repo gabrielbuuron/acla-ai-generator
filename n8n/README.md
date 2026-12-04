@@ -1,0 +1,33 @@
+# Automações do ACLA no n8n
+
+Dois fluxos, ambos com o prefixo **ACLA ·**:
+
+| Fluxo | Quando | O que faz |
+| --- | --- | --- |
+| `ACLA · Lote diário (6h)` | Todo dia às 6h (São Paulo) | Chama `POST /api/automation/daily-batch`: gera um lote por produto com ficha pronta e põe as melhores variações (nota 8 ou mais) na fila do worker |
+| `ACLA · Vídeos prontos (8h)` | Todo dia às 8h | Chama `GET /api/automation/ready`, manda cada vídeo pronto no Telegram (link de 24 h + legenda) e marca como avisado |
+
+O n8n só agenda e avisa. Roteiro, revisão e regras de qualidade ficam no código do ACLA, onde têm teste automatizado.
+
+## Isolamento dos seus outros projetos
+
+- **Instância própria.** Use `deploy/docker-compose.acla.yml`. Ele sobe um n8n separado (projeto `acla`, volume `acla_n8n_data`, rede `acla`, porta `5679`), com banco e chave de criptografia próprios. Os fluxos de outros projetos nunca aparecem nem rodam ali.
+- **Credenciais com nome próprio.** `ACLA · Automação` (Header Auth) e `ACLA · Telegram`. Não reutilize credenciais de outros projetos.
+- **Segredo exclusivo.** As rotas `/api/automation/*` exigem `Authorization: Bearer <ACLA_AUTOMATION_SECRET>` e agem só na conta de `ACLA_OWNER_USER_ID`.
+- **Se usar um n8n que já existe** em vez da instância própria: crie um projeto ou pasta "ACLA", importe só estes dois arquivos e mantenha o prefixo `ACLA ·` nos nomes.
+
+## Configurar
+
+1. Na Vercel (ambiente do app), defina:
+   - `ACLA_AUTOMATION_SECRET`: gere com `openssl rand -hex 32` (mínimo de 32 caracteres);
+   - `ACLA_OWNER_USER_ID`: o id do seu usuário no Supabase Auth;
+   - `SUPABASE_SECRET_KEY`;
+   - opcionais: `ACLA_DAILY_VARIANTS` (padrão 6), `ACLA_DAILY_RENDERS` (padrão 3) e `AI_GATEWAY_API_KEY`.
+2. No servidor: `cd deploy && cp acla.env.example acla.env`, preencha e rode `docker compose --env-file acla.env -f docker-compose.acla.yml up -d --build`.
+3. Abra o n8n do ACLA (`http://localhost:5679` por túnel SSH) e crie as credenciais:
+   - **ACLA · Automação** (tipo *Header Auth*): nome `Authorization`, valor `Bearer <ACLA_AUTOMATION_SECRET>`;
+   - **ACLA · Telegram** (tipo *Telegram API*): token do bot criado no @BotFather.
+4. Importe `n8n/workflows/acla-lote-diario.json` e `n8n/workflows/acla-videos-prontos.json`, selecione as credenciais em cada nó HTTP e no nó do Telegram, e ative os dois.
+5. Teste manualmente o `ACLA · Lote diário`. A resposta lista quantas variações foram geradas e quantas entraram na fila. Uma segunda execução no mesmo dia responde "lote de hoje já existe".
+
+Para gerar de novo no mesmo dia, chame a rota com `?force=1`.

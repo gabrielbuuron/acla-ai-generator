@@ -934,3 +934,137 @@ p {
   border-radius: 9px;
   background: #100d1c;
 }
+
+/* No celular, Notificações fica no sino do topo para a barra caber em 6 itens. */
+@media (max-width: 849px) {
+  .sidebar nav a[href="/notificacoes"] {
+    display: none;
+  }
+}
+
+/* Fábrica de criativos */
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chip-row .pill[aria-current] {
+  border-color: #b38aff;
+  background: #2c2043;
+  color: #f1e6ff;
+}
+.pill.ok {
+  border-color: #2f7a55;
+  background: #143024;
+  color: #b8f0d2;
+}
+.score {
+  flex: none;
+  min-width: 44px;
+  border-radius: 8px;
+  padding: 4px 8px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 14px;
+}
+.score.ok {
+  background: #143024;
+  color: #9ff0c4;
+  border: 1px solid #2f7a55;
+}
+.score.low {
+  background: #3a1620;
+  color: #ffb3c1;
+  border: 1px solid #7a2f45;
+}
+.tag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  margin: 0;
+}
+.tag-grid legend {
+  color: #e3d9ee;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 0 4px;
+}
+.form-grid .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+.form-grid .check input {
+  width: 18px;
+  min-height: 18px;
+  accent-color: #b38aff;
+}
+.shot-needs ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.shot-needs li {
+  color: #e7d7fa;
+}
+.variant-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 15px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 700;
+  list-style: none;
+}
+.variant-result {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin: 10px 0;
+}
+.variant-result video {
+  width: min(100%, 260px);
+  aspect-ratio: 9 / 16;
+  border-radius: 9px;
+  background: #100d1c;
+}
+.scene-list {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding-left: 20px;
+}
+.scene-list li {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+}
+.scene-list li + li {
+  border-top: 0;
+}
+.scene-list span {
+  color: #e7dff2;
+  font-size: 14px;
+}
+.review-list {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: #e3d9ee;
+}
+.review-list li {
+  padding: 0;
+  border: 0;
+}
+@media (min-width: 1200px) {
+  .factory-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

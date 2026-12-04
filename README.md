@@ -55,3 +55,52 @@ Instale o Chromium de teste com `npx playwright install chromium` e rode `npm ru
 No Estúdio, **Montar criativo de 15 segundos** combina três fotos ou clipes locais. A abertura ocupa 0–3 s, a demonstração 3–10 s e o fechamento 10–15 s. A narração é opcional e vem de um arquivo de áudio enviado pelo operador. O navegador faz os cortes e a exportação, sem transferir os arquivos para a fal. A saída da montagem é MP4 com H.264 e, se houver narração, AAC. Quando o navegador grava em WebM ou usa Opus para a narração, o Estúdio carrega o FFmpeg WebAssembly da própria aplicação e converte o arquivo localmente. O primeiro uso do conversor baixa cerca de 31 MB. Se o dispositivo falhar na conversão, a gravação original continua disponível para download.
 
 O núcleo FFmpeg WebAssembly é disponibilizado separadamente no navegador sob GPL-2.0-or-later. O [código-fonte e as instruções de compilação](https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.12.10) estão no projeto upstream.
+
+## Fábrica de criativos
+
+Em **Fábrica de criativos** (`/criativos`), cada produto tem três etapas:
+
+1. **Ficha de venda.** Dor, benefício principal e prova são obrigatórios. Os roteiros usam só o que está na ficha.
+2. **Biblioteca de clipes.** Os vídeos e fotos do produto vão direto para o bucket privado `acla-media`, com etiquetas (produto, unboxing, uso, resultado etc.). O worker escolhe os clipes pelas etiquetas de cada cena. O gancho precisa de vídeo.
+3. **Lote.** Gera de 6 a 20 variações cobrindo ângulos (dor, resultado, curiosidade, prova, oferta, objeção), formatos (unboxing, problema → solução, review pessoal, tutorial) e durações (15 s, 30 s).
+
+Cada variação passa por um revisor automático (`lib/factory/review.ts`) que dá nota de 0 a 10. Ele confere:
+
+- gancho específico e curto;
+- produto visível nos primeiros 3 s;
+- benefício concreto;
+- prova;
+- chamada para o carrinho;
+- textos curtos e completos;
+- ritmo de cortes;
+- ausência de promessas proibidas. Uma promessa proibida bloqueia a variação.
+
+Só variações com nota 8 ou mais podem ir para renderização. O banco também impõe essa regra (`supabase/migrations/20261203191446_creative_factory.sql`).
+
+Com `AI_GATEWAY_API_KEY` configurada, os roteiros são escritos por IA pelo Vercel AI Gateway (modelo em `ACLA_AI_MODEL`, padrão `anthropic/claude-sonnet-5.5`). Se a nota ficar abaixo de 8, o roteiro é reescrito uma vez com as correções do revisor. Sem a chave, o ACLA usa os modelos de roteiro próprios, que passam pelo mesmo revisor.
+
+### Worker de renderização
+
+`worker/` consome a fila (`acla_claim_render`), monta o vídeo com ffmpeg e passa o resultado pelo portão de qualidade antes de liberar o download. A montagem inclui:
+
+- corte por cena;
+- zoom lento nas fotos;
+- legenda centralizada, uma caixa por linha;
+- chamada final em destaque.
+
+O portão confere H.264, AAC, formato 720×1280, duração, 30 fps, movimento nos 3 primeiros segundos e gancho filmado em vídeo. O arquivo aprovado vai para o bucket privado `acla-renders`.
+
+```bash
+npm run worker                                       # local, com SUPABASE_URL e SUPABASE_SECRET_KEY
+docker build -f worker/Dockerfile -t acla-render-worker .
+```
+
+Um vídeo de 15 s leva cerca de 5 s para renderizar. O worker recupera renderizações abandonadas há mais de 20 minutos (até 3 tentativas) e, ao receber SIGTERM, termina o vídeo atual antes de sair.
+
+### Automação
+
+Veja `n8n/README.md`: um lote diário às 6h e o aviso de vídeos prontos às 8h no Telegram. Os fluxos rodam numa instância própria do n8n (`deploy/docker-compose.acla.yml`), separada de outros projetos.
+
+### Uso pessoal
+
+O cadastro de contas novas fica fechado, a menos que `ACLA_ALLOW_SIGNUP=true`. As campanhas são sempre do Brasil, em reais.
