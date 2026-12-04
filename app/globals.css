@@ -1114,3 +1114,20 @@ p {
     grid-template-columns: 1fr 1fr;
   }
 }
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px 16px;
+  margin: 0 0 14px;
+}
+.facts dt {
+  color: #a59cb8;
+  font-size: 0.8rem;
+}
+.facts dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+#tiktok {
+  margin-bottom: 18px;
+}

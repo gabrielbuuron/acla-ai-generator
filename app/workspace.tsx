@@ -43,6 +43,7 @@ import {
 } from "@/lib/domain";
 import { authenticate, save, signOut } from "./actions";
 import { Factory } from "./factory";
+import { TikTokPanel } from "./tiktok-panel";
 
 export const sections = {
   dashboard: { label: "Visão geral", href: "/", icon: LayoutDashboard },
@@ -1383,7 +1384,10 @@ async function SectionContent({
           </Link>
         </section>
       ) : section === "criativos" ? (
-        <Factory db={db} params={params} />
+        <>
+          <TikTokPanel db={db} query={params.tiktok} />
+          <Factory db={db} params={params} />
+        </>
       ) : section === "produtos" ? (
         <div className="detail-grid">
           <Panel icon={Plus} title="Novo produto">

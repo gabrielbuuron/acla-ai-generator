@@ -20,8 +20,9 @@ export function fakeSupabase() {
     creative_variants: [],
     variant_metrics: [],
     daily_batch_runs: [],
+    tiktok_connections: [],
   };
-  const keyOf = { product_briefs: ["product_id"], variant_metrics: ["variant_id", "metric_day", "cumulative"] };
+  const keyOf = { product_briefs: ["product_id"], tiktok_connections: ["user_id"], variant_metrics: ["variant_id", "metric_day", "cumulative"] };
   const match = (row, params) => {
     for (const [column, raw] of params) {
       if (["select", "order", "limit", "on_conflict", "columns"].includes(column)) continue;

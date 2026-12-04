@@ -105,6 +105,24 @@ Veja `n8n/README.md`: um lote diário às 6h e o aviso de vídeos prontos às 8h
 
 O cadastro de contas novas fica fechado, a menos que `ACLA_ALLOW_SIGNUP=true`. As campanhas são sempre do Brasil, em reais.
 
+## Conta TikTok Shop (criador afiliado)
+
+O painel **Conta TikTok Shop**, no topo da Fábrica, liga a conta de criador afiliado ao ACLA pela API oficial da TikTok Shop. Por enquanto ele só lê o perfil, como prova de que a conexão funciona. A publicação continua manual, e as métricas por vídeo continuam vindo do CSV.
+
+Como funciona:
+
+- "Conectar conta de criador" abre a autorização de criador da TikTok (`shop.tiktok.com/alliance/creator/auth`). O `state` fica num cookie de 10 minutos e precisa voltar igual no retorno.
+- O retorno (`/api/tiktok/callback`) troca o código por tokens (`auth.tiktok-shops.com/api/v2/token/get`), recusa conta que não seja de criador (`user_type` 1) e lê o perfil (`GET /affiliate_creator/202508/profiles`, escopo `creator.affiliate.info`), com chamada assinada em HMAC-SHA256.
+- Os tokens ficam em `tiktok_connections`, cifrados com AES-256-GCM pela chave `ACLA_TOKEN_KEY`, que fica fora do banco. O navegador e o próprio usuário só leem o status da conexão.
+- "Testar conexão" renova o token quando falta menos de um dia para vencer e lê o perfil de novo. "Desconectar" apaga a conexão e os tokens do ACLA.
+
+Para ativar:
+
+1. No Partner Center, crie ou abra o app do ACLA do tipo criador/afiliado e habilite o escopo de informações de afiliado. A TikTok precisa liberar o app para autorização de criador.
+2. Cadastre a URL de retorno `https://<endereço do app>/api/tiktok/callback`.
+3. Na Vercel, defina `TIKTOK_SHOP_APP_KEY`, `TIKTOK_SHOP_APP_SECRET` e `ACLA_TOKEN_KEY` (gerada com `openssl rand -hex 32`), além de `SUPABASE_SECRET_KEY`.
+4. Aplique a migration `supabase/migrations/20261203202000_tiktok_connection.sql`.
+
 ## Aprendizado por variação
 
 Em **Fábrica de criativos**, o ciclo "posta, mede, aprende" tem quatro passos:
