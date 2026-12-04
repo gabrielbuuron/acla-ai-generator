@@ -53,7 +53,14 @@ export function fakeSupabase() {
     if (url.pathname === "/auth/v1/token") return send({ user: account, access_token: token, refresh_token: "t", expires_in: 600, token_type: "bearer" });
     if (url.pathname === "/auth/v1/user") return send(account);
     if (url.pathname === "/storage/v1/object/sign/acla-renders") {
-      return send(body.paths.map((path) => ({ error: null, path, signedURL: `/object/sign/acla-renders/${path}?token=test` })));
+      // tables.unsignable simula arquivo que o Storage não consegue assinar.
+      return send(
+        body.paths.map((path) =>
+          (tables.unsignable ?? []).includes(path)
+            ? { error: "Object not found", path, signedURL: null }
+            : { error: null, path, signedURL: `/object/sign/acla-renders/${path}?token=test` },
+        ),
+      );
     }
     if (url.pathname === "/rest/v1/rpc/acla_claim_daily_batch") {
       // Mesma regra da função no banco (aqui o handler é atômico por natureza).

@@ -23,15 +23,19 @@ export async function GET(request: Request) {
     ? (await access.db.storage.from("acla-renders").createSignedUrls(rows.map((r) => r.render_path), 86400)).data ?? []
     : [];
   const urls = new Map(signed.map((s) => [s.path, s.signedUrl]));
+  // Sem link assinado não há o que mandar: o vídeo fica para a próxima rodada
+  // em vez de ser marcado como avisado sem link.
   return Response.json({
-    items: rows.map((r) => ({
-      id: r.id,
-      code: r.code,
-      product: r.products?.name ?? "",
-      hook: r.hook,
-      caption: r.caption,
-      url: urls.get(r.render_path) ?? null,
-    })),
+    items: rows
+      .filter((r) => urls.get(r.render_path))
+      .map((r) => ({
+        id: r.id,
+        code: r.code,
+        product: r.products?.name ?? "",
+        hook: r.hook,
+        caption: r.caption,
+        url: urls.get(r.render_path),
+      })),
   });
 }
 

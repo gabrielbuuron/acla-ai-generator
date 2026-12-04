@@ -96,6 +96,12 @@ test("n8n routes: daily batch once per day, queue the best variants, list and ac
   const queued = tables.creative_variants.filter((v) => v.status === "render_queued").slice(0, 2);
   queued.forEach((v) => Object.assign(v, { status: "rendered", render_path: `${account.id}/${v.id}.mp4`, rendered_at: new Date().toISOString(), notified_at: null }));
 
+  // A video whose link can't be signed is not listed, so it is never marked as notified without a link.
+  tables.unsignable = [queued[1].render_path];
+  const partial = await (await call("/api/automation/ready")).json();
+  assert.deepEqual(partial.items.map((i) => i.id), [queued[0].id]);
+  tables.unsignable = [];
+
   const list = await (await call("/api/automation/ready")).json();
   assert.equal(list.items.length, 2);
   assert.equal(list.items[0].product, "Organizador de gaveta");
